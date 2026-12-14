@@ -1,0 +1,249 @@
+# ---------------------------------------------------------------------------
+# RELIANCE.NS sentiment + price classification project: one place for settings
+# ---------------------------------------------------------------------------
+
+ticker: "RELIANCE.NS"
+benchmark: "^NSEI"        # Nifty 50 (relative strength)
+crude: "BZ=F"             # Brent crude futures on Yahoo Finance
+start_date: "2018-01-01"
+end_date: null            # null = today
+
+# ---- News -----------------------------------------------------------------
+# Search phrases sent to Google News RSS / NewsAPI.
+keywords:
+  - "Reliance Industries"
+  - "Reliance Jio"
+  - "Jio Platforms"
+  - "Reliance Retail"
+  - "Mukesh Ambani"
+  - "RIL shares"
+  - "Reliance New Energy"
+  - "Reliance O2C"
+
+# A headline is kept only if it matches an include pattern and no exclude pattern
+# (regex, matched on lower-case text). Anil Ambani group companies are different stocks.
+relevance:
+  include:
+    - 'reliance(?! on\b)'
+    - '\bril\b'
+    - '\bjio'
+    - 'mukesh ambani'
+    - '\bisha ambani'
+    - '\bakash ambani'
+    - '\banant ambani'
+  exclude:
+    - 'reliance power'
+    - 'reliance infra'
+    - 'reliance capital'
+    - 'reliance communications'
+    - '\brcom\b'
+    - 'reliance home finance'
+    - 'reliance naval'
+    - 'reliance nippon'
+    - 'anil ambani'
+    - '\badag\b'
+
+news:
+  window_days: 30            # Google News RSS is queried in date windows
+  sleep_seconds: 1.0         # pause between requests (be polite)
+  max_items_per_request: 100 # a full page means "maybe truncated": the window is split
+  newsapi_env_key: "NEWSAPI_KEY"   # environment variable that holds a NewsAPI key (optional)
+  naive_tz: "Asia/Kolkata"   # timezone assumed for timestamps that carry none
+  date_only_time: "23:59"    # rows with a date but no time are treated as published this late
+                             # (after the close -> next trading day, so no look-ahead)
+  google_placeholder_tz: "America/Los_Angeles"   # Google News RSS stamps date-only items at midnight in this zone;
+                             # those are treated as date-only (see fetch_news.adjust_placeholder_times). null = off
+
+# ---- Market time (NSE) ------------------------------------------------------
+market:
+  timezone: "Asia/Kolkata"
+  open: "09:15"
+  close: "15:30"             # news published AFTER this time counts for the next trading day
+  data_final: "16:00"        # today's price row is only used after this time (Yahoo shows a live, unfinished row before)
+  # Holidays that fall on the same date every year (MM-DD). Days that already exist in the
+  # price file are decided by the price file itself; these rules are only used for dates
+  # that are not in the price data yet (for example "tomorrow").
+  fixed_holidays: ["01-26", "04-14", "05-01", "08-15", "10-02", "12-25"]
+  # Movable holidays (Holi, Diwali, Eid, Good Friday ...) for FUTURE dates, YYYY-MM-DD.
+  # Copy them from the NSE holiday list when you need exact "next trading day" answers.
+  # 2026-11-24 = Prakash Gurpurb Sri Guru Nanak Dev: NSE holiday (confirmed by the project owner, 25 Nov 2026).
+  # 25 Dec is already in fixed_holidays.
+  extra_holidays: ["2026-11-24"]
+
+# ---- Data quality -------------------------------------------------------------
+# Price files are never edited. src/fetch_prices.py validates them when they are loaded: a missing / non-finite / non-positive
+# Open-High-Low-Close or an impossible candle (High < Low, High < max(Open, Close), Low > min(Open, Close)) is dropped, never
+# forward-filled, and the session stays in the calendar as an empty row. Every dropped date is logged and written to
+# data/processed/reliance_data_quality_log.csv. The two lists below were checked by hand (26 Nov 2026); a zero-volume flat candle
+# that is NOT listed here is only reported, never excluded.
+data_quality:
+  verified_sessions:
+    RELIANCE.NS:
+      # Yahoo has a row for a day the exchange was closed: removed from the calendar (it is not a trading session).
+      non_trading_days:
+        "2026-01-15": "NSE trading holiday for the Maharashtra municipal elections (NSE circular of 12 Jan 2026, trading resumed 16 Jan); ^NSEI has no row that day; the Yahoo row is a placeholder (Open=High=Low=Close, Volume 0)"
+      # A real session whose Yahoo candle is a placeholder: the session stays in the calendar, its prices are dropped.
+      invalid_sessions:
+        "2025-03-18": "NSE traded normally (Nifty 50 closed 22,834.30, +1.5 %, 46 of 50 Nifty stocks rose) but the Yahoo row repeats the previous close with Volume 0 (Open=High=Low=Close=1228.24)"
+
+# ---- Sentiment ----------------------------------------------------------------
+sentiment:
+  model: "ProsusAI/finbert"
+  batch_size: 32
+  max_length: 64
+  zscore_window: 60          # a day's sentiment is compared with its own last 60 news days
+  zscore_floor: 0.05
+  zscore_clip: 5.0
+  # Topic tags (first topic with the most keyword hits wins; "general" when none)
+  topics:
+    o2c_energy: ["oil", "refiner", "refining", "crude", "petrochem", "o2c", "gas", "kg-d6", "brent", "diesel", "petrol"]
+    telecom_jio: ["jio", "telecom", "tariff", "5g", "spectrum", "airfiber", "subscriber", "arpu"]
+    retail: ["retail", "jiomart", "ajio", "trends", "store", "consumer", "fmcg", "grocery"]
+    new_energy: ["solar", "hydrogen", "battery", "gigafactory", "green energy", "new energy", "renewable"]
+    results: ["results", "profit", "earnings", "quarter", "q1", "q2", "q3", "q4", "revenue", "dividend", "agm", "guidance", "ebitda"]
+    deals_regulatory: ["stake", "acquisition", "acquire", "deal", "sebi", "ipo", "merger", "demerger", "fine", "court", "regulator", "approval", "listing", "bonus"]
+
+# ---- Features and targets -----------------------------------------------------
+target:
+  horizon_days: 10           # "2 weeks" = 10 trading days
+  trend_window: 20           # Trend_Up compares the 20-day average now vs 10 days later
+  warmup_rows: 60            # first rows are dropped (indicators need history)
+
+# ---- Normalization -------------------------------------------------------------
+normalization:
+  method: "minmax"           # minmax -> [0, 1] | standard -> z-score | robust -> median/IQR
+  clip: true                 # keep unseen values inside the training range (minmax: [0,1], others: +-5)
+
+# ---- Models and validation ------------------------------------------------------
+models: ["logistic", "random_forest", "adaboost", "bagging", "lightgbm", "calibrated_rule"]   # calibrated_rule: Trend_Up only
+validation:
+  first_test_year: 2020      # walk-forward: train on everything before a year, test on that year
+  purge_days: 10             # rows removed before each test year (labels look 10 days ahead)
+  min_train_rows: 250
+  confidence: 0.70           # UP if P(up) >= 0.70, DOWN if <= 0.30, otherwise NOT SURE
+  random_state: 42
+
+# ---- Confidence intervals of the results (src/intervals.py) ---------------------
+# 95 % MOVING-BLOCK BOOTSTRAP of accuracy: a Trend_Up answer looks 10 trading days ahead, so neighbouring days share their
+# outcome window and are not independent (a Wilson interval that counts every day as one trial is too narrow). Blocks of
+# consecutive days are resampled inside each test year (never across a year), prediction and label stay together, fixed seed.
+# It is a confidence interval for the accuracy of the procedure, not a prediction interval.
+intervals:
+  level: 0.95
+  replications: 5000
+  seed: 42
+  block_days:
+    Direction_1d: 1          # tomorrow's close: outcome windows do not overlap (block 1 = ordinary bootstrap)
+    Trend_Up: 10             # = target.horizon_days: windows overlap by up to 10 days
+  nonoverlap_step_days: 10   # robustness check: every 10th day, all 10 start days (Trend_Up)
+  forward_min_independent: 30   # forward-test log: no numerical Trend_Up interval before this many non-overlapping answers
+
+# ---- Nested model selection (python -m src.train_model) ----------------------------
+# The live model per target is the one with the best walk-forward ROC-AUC. That winner was chosen on the same test
+# years it is scored on, so its number is a little optimistic. To report an honest figure, the algorithm is also chosen
+# for every test year Y using the years before Y only (inner walk-forward, ROC-AUC) and scored on Y.
+# The result is the row "nested_selection" in the metrics table. The live model is not changed by it.
+nested_selection:
+  enabled: true
+  inner_min_train_rows: 150  # inner folds are smaller than the outer ones, so they may start with fewer rows
+  # inner_first_test_year: 2019   # default: first_test_year - 1
+
+# ---- Tuning (python -m src.tune_models) ------------------------------------------
+# Nested walk-forward: the setting is chosen on the training years only, by log loss on inner time-ordered splits.
+# Keys are sklearn parameter names (estimator__ = the tree inside AdaBoost / Bagging). The first entry of a list is the
+# simplest one and wins ties.
+tuning:
+  inner_splits: 3
+  grids:
+    logistic:
+      - {C: 0.003}
+      - {C: 0.01}
+      - {C: 0.03}
+      - {C: 0.1}
+      - {C: 0.3}
+      - {C: 1.0}
+      - {C: 3.0}
+      - {C: 10.0}
+    random_forest:
+      - {min_samples_leaf: 50, max_depth: 4, max_features: sqrt}
+      - {min_samples_leaf: 30, max_depth: 6, max_features: sqrt}
+      - {min_samples_leaf: 20, max_depth: 8, max_features: sqrt}
+      - {min_samples_leaf: 10, max_depth: null, max_features: sqrt}
+      - {min_samples_leaf: 30, max_depth: 6, max_features: 0.5}
+      - {min_samples_leaf: 5, max_depth: null, max_features: 0.5}
+    adaboost:
+      - {estimator__max_depth: 1, n_estimators: 50, learning_rate: 0.1}
+      - {estimator__max_depth: 1, n_estimators: 100, learning_rate: 0.3}
+      - {estimator__max_depth: 2, n_estimators: 100, learning_rate: 0.3}
+      - {estimator__max_depth: 2, n_estimators: 200, learning_rate: 0.5}
+    bagging:
+      - {estimator__max_depth: 3, estimator__min_samples_leaf: 30}
+      - {estimator__max_depth: 4, estimator__min_samples_leaf: 20}
+      - {estimator__max_depth: 6, estimator__min_samples_leaf: 5}
+      - {estimator__max_depth: 8, estimator__min_samples_leaf: 5}
+    lightgbm:
+      - {num_leaves: 4, min_child_samples: 100, n_estimators: 150, learning_rate: 0.03, reg_lambda: 5.0}
+      - {num_leaves: 4, min_child_samples: 60, n_estimators: 300, learning_rate: 0.03, reg_lambda: 1.0}
+      - {num_leaves: 8, min_child_samples: 100, n_estimators: 200, learning_rate: 0.03, reg_lambda: 5.0}
+      - {num_leaves: 15, min_child_samples: 40, n_estimators: 300, learning_rate: 0.03, reg_lambda: 1.0}
+      - {num_leaves: 8, min_child_samples: 60, n_estimators: 100, learning_rate: 0.05, reg_lambda: 10.0}
+      - {num_leaves: 31, min_child_samples: 20, n_estimators: 200, learning_rate: 0.05, reg_lambda: 1.0}
+
+# ---- Return regression (python -m src.regression) -----------------------------------
+# Predicts the future return itself (stationary) with the same walk-forward rules as the classifiers.
+regression:
+  models: ["ridge", "random_forest", "lightgbm"]
+  clip_quantiles: [0.01, 0.99]   # training returns are winsorized here (test returns never)
+
+# ---- Backtest (long-only) --------------------------------------------------------
+# Rates are approximations of NSE cash-segment charges. Check them against your broker's
+# contract note and current exchange circulars before you rely on the numbers.
+backtest:
+  threshold: 0.50            # go long when P(up) >= threshold
+  execution: "next_open"     # next_open: trade at tomorrow's open | same_close: trade at today's close
+  trade_type: "delivery"     # delivery | intraday
+  brokerage_pct: 0.0003      # 0.03% per side
+  exchange_txn_pct: 0.0000297
+  sebi_pct: 0.000001
+  gst_pct: 0.18              # on brokerage + exchange charges + SEBI fee
+  stt_delivery_pct: 0.001    # both sides
+  stt_intraday_sell_pct: 0.00025
+  stamp_delivery_buy_pct: 0.00015
+  stamp_intraday_buy_pct: 0.00003
+  slippage_bps: 5            # per side
+  initial_capital: 1000000
+
+# ---- Paths (relative to the project root) -----------------------------------------
+paths:
+  prices_dir: "data/raw/prices"
+  news_dir: "data/raw/news"
+  scored_news: "data/interim/reliance_scored_news.parquet"
+  features: "data/interim/reliance_features.parquet"
+  final_dataset: "data/processed/reliance_final_dataset.parquet"
+  normalized_dataset: "data/processed/reliance_final_dataset_normalized.parquet"
+  normalization_table: "data/processed/reliance_normalization_table.csv"
+  feature_spec: "data/processed/feature_columns.json"
+  walkforward_predictions: "data/processed/reliance_walkforward_predictions.parquet"
+  model_metrics: "data/processed/reliance_model_metrics.csv"
+  yearly_accuracy: "data/processed/reliance_yearly_accuracy.csv"
+  nested_selection: "data/processed/reliance_nested_selection.csv"
+  data_quality_log: "data/processed/reliance_data_quality_log.csv"
+  yearly_performance: "data/processed/reliance_yearly_performance.csv"
+  paired_comparisons: "data/processed/reliance_paired_comparisons.csv"
+  nonoverlap_robustness: "data/processed/reliance_nonoverlap_robustness.csv"
+  backtest_summary: "data/processed/reliance_backtest_summary.csv"
+  backtest_equity: "data/processed/reliance_backtest_equity.parquet"
+  latest_prediction: "data/processed/reliance_latest_prediction.json"
+  exports_dir: "data/exports"          # CSV copies for viewing (python -m src.export_csv)
+  models_dir: "models"
+  scaler: "models/scaler.pkl"            # legacy shared scaler: only read when an old registry has no per-target scaler
+  model_registry: "models/model_registry.json"
+  tuned_predictions: "data/processed/reliance_tuned_predictions.parquet"
+  tuned_metrics: "data/processed/reliance_tuned_metrics.csv"
+  tuned_params: "data/processed/reliance_tuned_params.csv"
+  regression_predictions: "data/processed/reliance_regression_predictions.parquet"
+  regression_metrics: "data/processed/reliance_regression_metrics.csv"
+  regression_yearly: "data/processed/reliance_regression_yearly.csv"
+  # Forward test: kept OUTSIDE data/ and models/ so re-running the pipeline from the beginning never deletes it.
+  prediction_log: "logs/prediction_log.csv"
+  prediction_scored: "logs/prediction_log_scored.csv"

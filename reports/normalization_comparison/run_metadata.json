@@ -1,0 +1,107 @@
+{
+  "generated_at": "2026-11-28T09:39:37",
+  "dataset_rows": 2088,
+  "dataset_first_date": "2018-04-02",
+  "dataset_last_date": "2026-11-27",
+  "n_features": 40,
+  "features": [
+    "ret_1d",
+    "ret_5d",
+    "ret_10d",
+    "ret_20d",
+    "close_vs_sma20",
+    "close_vs_sma50",
+    "sma20_vs_sma50",
+    "ema12_vs_ema26",
+    "rsi_14",
+    "macd_pct",
+    "macd_hist_pct",
+    "bb_pctb",
+    "bb_width",
+    "volatility_20",
+    "atr_pct",
+    "volume_ratio_20",
+    "hl_range_pct",
+    "oc_body_pct",
+    "close_pos_in_range",
+    "volume_chg_1d",
+    "dropout_gap",
+    "gap_z",
+    "sma20_slope_5d",
+    "nifty_ret_5d",
+    "nifty_ret_20d",
+    "rel_ret_5d",
+    "rel_ret_20d",
+    "rs_ratio_vs_sma50",
+    "brent_ret_5d",
+    "brent_ret_20d",
+    "sent_1d",
+    "sent_5d",
+    "sent_1d_z",
+    "sent_5d_z",
+    "sent_5d_o2c_energy",
+    "sent_5d_telecom_jio",
+    "sent_5d_retail",
+    "sent_5d_new_energy",
+    "sent_5d_results",
+    "sent_5d_deals_regulatory"
+  ],
+  "labelled_rows": {
+    "Direction_1d": 2086,
+    "Trend_Up": 2068
+  },
+  "models": [
+    "logistic",
+    "random_forest",
+    "adaboost",
+    "bagging",
+    "lightgbm"
+  ],
+  "targets": [
+    "Direction_1d",
+    "Trend_Up"
+  ],
+  "normalization": {
+    "method": "minmax",
+    "clip": true
+  },
+  "validation": {
+    "first_test_year": 2020,
+    "purge_days": 10,
+    "min_train_rows": 250,
+    "confidence": 0.7,
+    "random_state": 42
+  },
+  "fairness_checks": {
+    "Direction_1d": {
+      "same_test_dates": true,
+      "same_labels": true,
+      "n_test_days": 1657,
+      "fold_years": [
+        2020,
+        2021,
+        2022,
+        2023,
+        2024,
+        2025,
+        2026
+      ]
+    },
+    "Trend_Up": {
+      "same_test_dates": true,
+      "same_labels": true,
+      "n_test_days": 1639,
+      "fold_years": [
+        2020,
+        2021,
+        2022,
+        2023,
+        2024,
+        2025,
+        2026
+      ]
+    }
+  },
+  "convergence_warnings_total": 0,
+  "convergence_warnings_by_config_model": {}
+}

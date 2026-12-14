@@ -1,0 +1,11 @@
+target,model,model_name,n_test_days,raw_accuracy_pct,minmax_accuracy_pct,difference_pp,paired_diff_pp,diff_ci_low_pp,diff_ci_high_pp,excludes_zero
+Direction_1d,logistic,Logistic Regression,1657,50.88,51.84,0.97,0.97,-0.97,2.9,False
+Direction_1d,random_forest,Random Forest,1657,52.02,52.02,0.0,0.0,0.0,0.0,False
+Direction_1d,adaboost,AdaBoost,1657,49.06,49.06,0.0,0.0,-0.6,0.6,False
+Direction_1d,bagging,Bagging,1657,51.18,51.18,0.0,0.0,0.0,0.0,False
+Direction_1d,lightgbm,LightGBM,1657,52.08,51.42,-0.66,-0.66,-2.23,0.84,False
+Trend_Up,logistic,Logistic Regression,1639,82.06,82.25,0.18,0.18,-1.4,1.83,False
+Trend_Up,random_forest,Random Forest,1639,82.92,82.92,0.0,0.0,0.0,0.0,False
+Trend_Up,adaboost,AdaBoost,1639,77.73,77.73,0.0,0.0,0.0,0.0,False
+Trend_Up,bagging,Bagging,1639,81.33,81.33,0.0,0.0,0.0,0.0,False
+Trend_Up,lightgbm,LightGBM,1639,79.74,79.62,-0.12,-0.12,-0.85,0.67,False

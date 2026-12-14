@@ -1,0 +1,11 @@
+Target,Algorithm,Acc_raw_%,Acc_minmax_%,Acc_diff_pp,F1_raw,F1_minmax,F1_diff
+Direction_1d,Logistic Regression,50.88,51.84,0.97,0.593,0.5764,-0.0166
+Direction_1d,Random Forest,52.02,52.02,0.0,0.5677,0.5677,0.0
+Direction_1d,AdaBoost,49.06,49.06,0.0,0.5053,0.5082,0.0029
+Direction_1d,Bagging,51.18,51.18,0.0,0.5717,0.5717,0.0
+Direction_1d,LightGBM,52.08,51.42,-0.66,0.5554,0.547,-0.0084
+Trend_Up,Logistic Regression,82.06,82.25,0.18,0.8207,0.8178,-0.0029
+Trend_Up,Random Forest,82.92,82.92,0.0,0.8276,0.8276,0.0
+Trend_Up,AdaBoost,77.73,77.73,0.0,0.7834,0.7834,0.0
+Trend_Up,Bagging,81.33,81.33,0.0,0.8118,0.8118,0.0
+Trend_Up,LightGBM,79.74,79.62,-0.12,0.7983,0.7978,-0.0005

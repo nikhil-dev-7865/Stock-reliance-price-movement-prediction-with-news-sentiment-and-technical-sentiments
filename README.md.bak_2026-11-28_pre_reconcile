@@ -1,0 +1,305 @@
+# reliance-sentiment-ml
+
+Predict **RELIANCE.NS** with price indicators, Nifty 50 relative strength, Brent crude and **FinBERT news sentiment**.
+Features are **normalized before every classifier**. Two classification questions are answered:
+
+| Target | Question | Typical honest accuracy |
+|---|---|---|
+| `Direction_1d` | Will tomorrow's close be above today's close? | 51.7 % (always-UP baseline: 51.5 %; no demonstrated edge) |
+| `Trend_Up` | Will the 20-day average price be higher 10 trading days (about 2 weeks) from now? | calibrated rule 83.8 %; simple no-learning rule 84.4 % |
+
+**Canonical results:** corrected V2 dataset (2,086 rows), walk-forward test years 2020 - 2026: 1,655 `Direction_1d` and 1,637 `Trend_Up` test dates. Research project, **not investment advice**. See `reports/final_corrected_results_2026-11-28.md` for the verified metrics and limitations.
+
+## Quick start (Windows PowerShell, from this folder)
+
+```powershell
+python -m venv .venv
+.venv\Scripts\activate
+pip install -r requirements.txt
+
+python -m src.fetch_prices                 # RELIANCE.NS, ^NSEI, BZ=F  -> data/raw/prices (saved as downloaded) + data/processed/reliance_data_quality_log.csv
+python -m src.fetch_news                   # Google News RSS (30-day windows, resumable) -> data/raw/news
+python -m src.sentiment_scorer             # FinBERT score + topic + IST trading date -> data/interim
+python -m src.build_features               # indicators + sentiment + targets -> data/processed
+python -m src.normalize                    # normalized copy of the dataset for inspection
+python -m src.train_model                  # walk-forward test + nested model selection, then final models + one scaler per target
+python -m src.train_model --metrics-only   # only recompute the metric tables and intervals from the saved predictions (seconds, no refit)
+python -m src.backtest                     # strategy A (daily) and B (10-day cohorts) vs buy-and-hold, with STT, brokerage, slippage
+python -m src.tune_models                  # nested tuning experiment (5 - 10 min): untuned vs tuned, same walk-forward
+python -m src.predict_next_day --refresh   # new prices + news, then tomorrow's signal (also logged, see Forward test)
+python -m src.prediction_log               # score the logged signals whose answer is now known
+python -m src.export_csv                   # CSV copies of the parquet files, to open in Excel -> data/exports
+streamlit run app/reliance_dashboard.py    # dashboard 1 (Streamlit)
+python -m src.serve                        # web page (StockSense design): open http://127.0.0.1:8000
+python -m pytest                           # unit tests
+```
+
+Step 2 takes a while the first time (8 search phrases x about 100 monthly windows, 1 s pause per request); it can be stopped and restarted. Step 3 downloads FinBERT (about 440 MB) once.
+Exports from Economic Times, Moneycontrol, Livemint or BSE filings can be dropped into `data/raw/news/` as CSV (a title/headline column and a published/date column); they are merged and de-duplicated automatically. Rows that carry a date but no time count for the **next** trading day (no look-ahead).
+
+## How normalization works
+
+```
+raw features ──► FeatureNormalizer.fit(TRAIN rows only) ──► transform(train, test, live row) ──► classifier
+```
+
+* Method is set in `configs/config.yaml` (`normalization.method`): `minmax` (default, every feature to [0, 1]), `standard` (z-score) or `robust` (median / IQR).
+* `clip: true` keeps values that fall outside the training range inside it (min-max: 0 to 1, others: +-5), so a record-breaking day cannot produce a wild input.
+* **The scaler never sees test data.** In the walk-forward test a new scaler is fitted inside every fold, on that fold's training rows only. `tests/test_normalization.py` proves it: changing the data of the last year does not change any earlier fold's predictions.
+* **The final models have one scaler per target.** `models/scaler_direction_1d.pkl` is fitted on the rows labelled for `Direction_1d` (2,084 through 23 Nov 2026) and `models/scaler_trend_up.pkl` on the rows labelled for `Trend_Up` (2,066 through 9 Nov 2026: it looks 10 trading days ahead, so its latest rows are unlabelled). Each scaler sees only the feature rows its own models train on, the same rule as the scaler inside every walk-forward fold, and the newest unlabelled rows play no part. The registry (`model_registry.json`) names the scaler of each target and the rows it was fitted on; `predict_next_day.py` normalizes the live row with the scaler of the target it is predicting, so a live prediction is normalized exactly like that target's training. `tests/test_final_scalers.py` checks all of this. The legacy shared scaler is retained only for backwards compatibility with an older registry; the current registry explicitly points to the two target-specific scalers. An old registry without per-target scalers still loads `models/scaler.pkl`; keep this legacy file until you have confirmed no older registry or workflow needs it, then archive it rather than deleting it immediately. The walk-forward test, `tune_models` and `regression` were never affected: they fit the scaler inside every fold on that target's training rows.
+* `data/processed/reliance_final_dataset_normalized.parquet` (and `data/exports/reliance_final_dataset_normalized.csv`) is **VIEW ONLY**, for looking at normalized data and showing it to someone. Its scaler is fitted on the **training years only** (before `validation.first_test_year`) and then applied to every row, training and test, with those same numbers, exactly as a live prediction would be; later years never influence it. Test values outside the training range are clipped, so the March 2020 crash shows exactly 0 and the rebound exactly 1 (3.56 % of test cells in the view copy; with the real per-fold scalers, clipping affects about 10.4 % of Trend_Up inputs in 2020 and 0.1 - 1.6 % in later test years). The models do **not** read this file: they use the per-fold scalers above, and `tests/test_normalization.py` checks that no modelling code reads it. `reliance_normalization_table.csv` lists the training minimum and maximum used. The `split` column marks the training years and the test years.
+* Tree models (LightGBM, Random Forest) do not need scaling but receive normalized input too, so every model follows the same path. Logistic Regression is where it matters.
+
+## Why parquet, and how to open the data in Excel
+
+The big tables (dataset, scored news, predictions) are saved as parquet because it keeps column types, including the IST timezone on every news timestamp, and loads fast. Excel cannot open parquet, so `python -m src.export_csv` writes CSV copies to `data/exports/`: the dataset, the normalized dataset, scored news, features, walk-forward predictions and the backtest curves. Metrics, yearly accuracy and yearly performance, paired comparisons, non-overlap robustness, backtest summary and normalization table are already CSV in `data/processed/`. The scripts never read the exported copies.
+
+## What is in the dataset
+
+| Group | Features (examples) |
+|---|---|
+| Price / momentum | `ret_1d/5d/10d/20d`, `close_vs_sma20/50`, `sma20_vs_sma50`, `ema12_vs_ema26`, `rsi_14`, `macd_pct`, `bb_pctb`, `bb_width`, `volatility_20`, `atr_pct`, `volume_ratio_20` |
+| Trend helpers (for `Trend_Up`) | `dropout_gap`, `sma20_slope_5d` |
+| Market context | `nifty_ret_5d/20d`, `rel_ret_5d/20d`, `rs_ratio_vs_sma50`, `brent_ret_5d/20d` (Brent lagged one day, it settles after NSE closes) |
+| News sentiment | `sent_1d`, `sent_5d`, `sent_1d_z`, `sent_5d_z` (relative to its own last 60 news days), `sent_5d_<topic>` for 6 topics |
+
+Raw prices and headline counts are **not** features. All features are ratios or returns, so they are comparable across 2018 and 2025 and normalize sensibly.
+Each row uses only information up to 15:30 IST of that day; `tests/test_features_targets.py` checks this by cutting the data and recomputing.
+
+## Price validation, the session calendar and the RSI rule
+
+**Prices are validated when they are loaded, never repaired.** `data/raw/prices/*.csv` is saved exactly as Yahoo delivered it (only the layout is tidied) and is never edited. `load_prices` (in `src/fetch_prices.py`) then applies these rules to every row:
+
+| Check | What happens |
+|---|---|
+| Open, High, Low or Close missing, infinite or not a number | the row is dropped |
+| any of the four prices is zero or negative | the row is dropped |
+| `High < Low`, `High < max(Open, Close)` or `Low > min(Open, Close)` | the row is dropped (an impossible candle) |
+| Open = High = Low = Close **and** Volume 0 | only **reported** ("kept, but suspicious"): a flat zero-volume day can be real, so it is excluded only after it has been checked and listed in `configs/config.yaml` under `data_quality` |
+
+A missing price is **never forward-filled**. The earlier code did `ffill()` on the whole frame, which can put yesterday's Close next to today's Open/High/Low and create a candle that never traded (it affected no row of the supplied files, it was a robustness gap). Volume is set to 0 only on a candle whose four prices are valid.
+
+**The trading-session calendar is preserved.** A dropped session stays in the price table as an empty row (all values missing) instead of disappearing, so that nothing is compressed: `ret_5d` is still five real sessions, the indicators' windows still span real sessions, and `Trend_Up` (SMA20 ten sessions ahead) still looks ten real trading sessions ahead. Every feature or label that needs the empty session is simply missing; the dataset drops those rows (one empty session removes the roughly 50 rows whose 50-day windows contain it, and about 20 labels). An invalid row at the very start or end of the series is removed, because nothing follows or precedes it. A day on which the exchange was closed (a verified non-trading day) is removed from the calendar, and the news calendar, which is built from the price dates, follows. After any change to the calendar run `python -m src.sentiment_scorer` (no FinBERT is needed if there are no new headlines): it re-assigns every headline to its trading date.
+
+**Every dropped date is logged with its reason**: in the console and in `data/processed/reliance_data_quality_log.csv` (columns `symbol, date, action, reason, rule`; written by `fetch_prices` and `build_features`). `predict_next_day` warns in two cases: the newest session with prices is later than the newest complete dataset row, or the newest Yahoo row was **rejected** as incomplete or invalid (for example a missing High). The incomplete candle is not used, the signal is for the last complete close, the warning names the rejected date and the reason (console, `reliance_latest_prediction.json`, web page, Streamlit), and a prediction that carries a warning is not written to the forward-test log. Strict 50-session windows are kept (a tolerant 49-of-50 version is a different feature definition and is deferred); the Nifty and Brent alignment keeps its limited forward fill.
+
+**Two RELIANCE.NS rows were found and checked by hand (26 Nov 2026)**, both Yahoo placeholder candles (Open = High = Low = Close, Volume 0): **18 Mar 2025** is a real session (NSE traded normally, Nifty 50 +1.5 %, 46 of 50 stocks up) with no real prices, so it is kept as an empty session; **15 Jan 2026** was an NSE trading holiday (municipal elections), so it is removed from the calendar. The raw file still contains both. The effect on every result is measured in `reports/data_correction_comparison_2026-11-26.md`.
+
+**RSI (`rsi_14`, Wilder, smoothing alpha = 1/14, unchanged)**:
+
+| Smoothed average gain | Smoothed average loss | RSI |
+|---|---|---|
+| > 0 | 0 | 100 (only gains) |
+| 0 | > 0 | 0 (only losses) |
+| 0 | 0 | **50** (nothing has moved: neutral) |
+| > 0 | > 0 | 100 - 100 / (1 + gain / loss) |
+
+The old code returned 100 when the loss average was 0 whatever the gain average was, so a perfectly flat series read as maximally overbought. Wilder's averages do not reach exactly zero after any movement (only thousands of flat sessions in a row would underflow the floating-point numbers), so a flat stretch **after** movement keeps its last RSI value (both averages shrink by the same factor) and the 50 case occurs in practice only for a series that has been flat since its start. On the RELIANCE.NS prices the old and the new rule give identical values on all 2,196 sessions (0 rows affected). The division by zero is handled explicitly. Conventions differ between platforms (TA-Lib 0, StockCharts 100, many tools 50); 50 is used here because it is neutral for a model feature. The other indicators and all model logic are unchanged.
+
+## News time alignment (IST)
+
+News published **after 15:30:00 IST**, or on a weekend or NSE holiday, belongs to the **next trading day** (`src/align_market_time.py`, tested in `tests/test_ist_alignment.py`). The trading calendar is read from the price file; dates beyond the last price row use Monday-Friday minus the fixed holidays in the config (add movable holidays such as Holi or Diwali to `market.extra_holidays` when you need an exact "next trading day").
+Consequence: tonight's after-close headlines are not in today's row, so they do not reach tomorrow's signal; they enter the next row.
+
+**Google News gives dates, not times.** About 99 % of the Google RSS items are stamped midnight US Pacific (12:30 or 13:30 IST), a placeholder and not the publication time. At face value they would all look like pre-close news and be counted for the same day, although about 40 % of real news comes after 15:30. `fetch_news.adjust_placeholder_times` therefore treats them as date-only (23:59 IST of that date), so they count for the **next** trading day: up to a day late, never early (`news.google_placeholder_tz` in the config, tested in `tests/test_fetch_and_sentiment.py`). Items that carry a real clock time keep it. A re-run of `python -m src.sentiment_scorer` applies the rule to headlines that were already scored without scoring them again.
+**News history.** Headlines are collected from 2018 (`python -m src.fetch_news --start 2018-01-01`). With a start in July 2023 the first 61 % of the rows would have sentiment 0 only because no news was downloaded, which would make a test of "does sentiment help" meaningless for 2020 - mid 2023.
+
+## Forward test: signals written down before the answer is known
+
+The walk-forward table is a test on history. The forward test is the evidence that grows from today: every evening the model's signal is saved in `logs/prediction_log.csv`, and days later it is scored against the real prices.
+
+Daily routine (after 16:00 IST, before 09:15 IST the next trading day):
+
+```powershell
+python -m src.predict_next_day --refresh   # makes the signal and appends it to the log
+python -m src.prediction_log               # fills in the outcomes that are known -> logs/prediction_log_scored.csv
+```
+
+Rules that keep the log honest (all covered by `tests/test_prediction_log.py`):
+
+* **Append-only, first entry wins.** One row per close and target; running it again the same evening adds nothing, and no row is ever edited.
+* **Timestamped (IST) and refused if late.** A signal is only logged while the next session has not opened; a later run would be hindsight. Signals made while the market is open, from old data, or with `--model` are not logged.
+* **Outcomes come from the price file, not from the model.** `Direction_1d`: next trading day's close above the close of the signal day. `Trend_Up`: the 20-day average ten trading days later above the average on the signal day.
+* **NOT SURE is not scored as right or wrong.** The summary also gives the lean accuracy (P(up) >= 50 % counts as UP), a 95 % block-bootstrap interval (below), and what always guessing UP would have scored on the same days.
+* **Only answered signals count.** A signal still waiting for its outcome is in the log but in no accuracy and in no interval.
+* `logs/` is outside `data/` and `models/`, so re-running the pipeline from the beginning does not delete it. Keep it, and do not edit it by hand: an edited log is worth nothing as evidence. It is not git-ignored, so commit it.
+
+How to read it. `Trend_Up` signals overlap (each looks 10 days ahead), so the forward test uses the same interval method as the walk-forward test: a 95 % block-bootstrap confidence interval with a 10-trading-day block for `Trend_Up` and 1 day for `Direction_1d` (5,000 replications, fixed seed, `intervals` in `configs/config.yaml`; not a prediction interval). Every daily signal and its outcome is still logged. The summary shows two counts: **answered** (all signals whose outcome is known) and **non-overlapping** (`independent_answers`: a signal counts when it was made on or after the day the previous counted signal's outcome was decided, so about one in ten for `Trend_Up` and all of them for `Direction_1d`). **No numerical `Trend_Up` interval is shown until about 30 non-overlapping answers exist** (`intervals.forward_min_independent`, about 300 trading days); until then the status reads "Too few independent signals for a reliable confidence interval." and only the accuracy so far is shown. `Direction_1d` has no overlap, so its interval is shown from the first answer, but with a handful of answers it is extremely wide and says nothing: read the "Too few answers" line. New columns in the summary (`independent_answers`, `ci_block_days`, `ci_status`, `lean_wilson_low`, `lean_wilson_high`) are additions; `lean_ci_low` / `lean_ci_high` and every other column keep their names, and the log files `prediction_log.csv` and `prediction_log_scored.csv` have exactly the same columns as before. The dashboard shows the same table under "Live forward test".
+
+## Tuning and preprocessing: what was tried and what is current
+
+`python -m src.tune_models` is a nested walk-forward experiment: each test year's setting is selected on earlier training years only. The saved tuning/preprocessing experiments described in the historical project notes were **not rerun on corrected V2 data**; do not present their numerical deltas as current V2 evidence.
+
+The corrected-data scaling audit dated 26 Nov 2026 compared four alternatives in a scratch copy: current MinMax with clipping, MinMax with 25 % margin, MinMax without clipping, and sigmoid of z-scores. It used the same chronological folds, training-only scalers, models, seeds and paired block-bootstrap comparisons. Variant A reproduced the saved production walk-forward predictions (29,610 rows; no UP/DOWN changes; maximum probability difference 3.4e-9). Across 39 paired accuracy comparisons, none showed a significant accuracy difference. Some Brier/log-loss comparisons were worse than the current baseline. The result supports keeping **MinMax with clipping to [0, 1]**, fitted on training rows only, for both targets.
+
+The normalized CSV/Parquet remains **view-only**. `sent_5d_new_energy` is a separate sparse-feature design question; the scaling experiment does not establish that this feature is useful. No production model, scaler or configuration was changed by the scratch scaling audit.
+
+The live signal uses the models registered in `models/model_registry.json`. Tuning and alternative preprocessing experiments are research comparisons, not automatically wired into `predict_next_day.py`.
+
+## Model selection: why the winner's number is optimistic, and the nested estimate
+
+The live model per target is the one with the best walk-forward ROC-AUC. That winner was picked on the same test years (2020 - 2026) it is scored on, so with several candidates its accuracy is slightly flattering: some of the lead can be luck. `python -m src.train_model` therefore also reports a **nested** result, the same idea as `tune_models.py` but for the choice of algorithm: for every test year Y the algorithm is chosen from the years before Y only (an inner walk-forward on the training rows, pooled ROC-AUC, the last 10 rows left out because their labels are not yet known on 1 January of Y), and that algorithm's predictions for Y are scored. The pooled result is the row `nested_selection` in `reliance_model_metrics.csv`, the web page and the dashboard; which algorithm was chosen each year is in `reliance_nested_selection.csv`.
+
+* **Direction_1d:** live model Logistic Regression 51.7 % (ROC-AUC 0.518) against the honest nested estimate **51.7 % (ROC-AUC 0.515)**; always-UP is 51.5 %. Nested selection chose Logistic Regression in 6 of 7 years and Bagging in 2024. The result remains indistinguishable from the always-UP baseline.
+* **Trend_Up:** live model Calibrated Rule 83.8 % (ROC-AUC 0.929) against **83.8 % (ROC-AUC 0.929)** nested: the same rule was chosen in all 7 years. It is not more accurate than the simple no-learning rule (84.4 %); the paired interval includes zero.
+* The live model is **not** changed by the nested row. The registry (`model_registry.json`) and `predict_next_day.py` show both figures, and the table marks the winner's row "chosen on these same years, so optimistic". The first test year (2020) is chosen from a single inner fold (2019); `nested_selection.inner_min_train_rows` in `configs/config.yaml` sets how small the inner folds may be. `python -m src.train_model --no-nested` skips it (saves a few minutes). `tests/test_nested_selection.py` checks that nothing from year Y or later reaches the choice for Y.
+* A forward-test log can provide prospective evidence because a signal is written before its answer is known. `logs/prediction_log.csv` and `logs/prediction_log_scored.csv` are append-only historical records: they are never edited after the fact, so they may contain predictions generated by models that preceded the final V2 retraining. All four bundled entries do (two for the 23 Nov 2026 close, logged 24 Nov, and two for the 25 Nov 2026 close, logged 25 Nov): their `model_trained_on` column shows the earlier training time, and some name a model that is no longer registered for that target. Treat them as examples of how the log works, not as evidence for the current registered models. Prospective validation of the current models must accumulate fresh signals made after the final retraining.
+
+## How certain is an accuracy? Block-bootstrap intervals, non-overlapping samples, paired comparisons
+
+The current corrected V2 walk-forward test contains 1,655 `Direction_1d` and 1,637 `Trend_Up` dates. The intervals below are **95 % moving-block-bootstrap confidence intervals for accuracy, not prediction intervals**.
+
+**Why not rely on a plain binomial (Wilson) interval?** `Trend_Up` looks 10 trading days ahead, so adjacent outcomes overlap. The project's measured correctness correlation is about 0.59 at lag 1, 0.12 at lag 5 and approximately 0 at lag 10; the 1,637 dates therefore contain substantially fewer independent outcome windows than a naive day count suggests. `Direction_1d` uses a one-day horizon.
+
+**Method (`src/intervals.py`, `configs/config.yaml`):** moving-block bootstrap, block length 1 for `Direction_1d` and 10 for `Trend_Up`, 5,000 replications, seed 42; blocks are resampled within test years and the prediction/label pairs remain together. The Wilson interval is retained as a secondary reference.
+
+| Model, 2020 - 2026 | Accuracy | 95 % block bootstrap | Wilson (reference) |
+|---|---:|---:|---:|
+| Trend_Up, calibrated rule | 83.8 % | 81.1 - 87.2 % | 81.9 - 85.5 % |
+| Trend_Up, simple rule (no learning) | 84.4 % | 81.7 - 87.7 % | 82.5 - 86.0 % |
+| Trend_Up, Logistic Regression | 82.2 % | 79.3 - 85.6 % | 80.3 - 84.0 % |
+| Direction_1d, always UP | 51.5 % | 49.1 - 53.8 % | 49.1 - 53.9 % |
+| Direction_1d, nested selection | 51.7 % | 49.3 - 54.1 % | 49.3 - 54.1 % |
+
+**Yearly performance** (`data/processed/reliance_yearly_performance.csv`): the calibrated rule scored 75.1 % in 2025 (64.6 - 86.8 %) and 91.4 % in 2023 (84.9 - 96.3 %). Single-year intervals are wide and should not be overinterpreted.
+
+**Non-overlapping robustness check** (`data/processed/reliance_nonoverlap_robustness.csv`): evaluate every 10th day for all 10 possible offsets. For the calibrated rule, mean accuracy is 83.8 %, offset range 82.2 - 85.4 %, with a reported 95 % interval of 77.4 - 88.7 % and 163 - 164 observations per offset. The offsets are sensitivity checks, not independent samples to pool.
+
+**Paired comparisons** (`data/processed/reliance_paired_comparisons.csv`): models are compared on the same dates with paired block-bootstrap intervals.
+
+* `Trend_Up` models beat always-UP by about 29.0 - 35.6 percentage points.
+* **Calibrated Rule versus Simple Rule:** difference (calibrated minus simple) is **-0.55 percentage points**, 95 % CI **[-1.71, +0.49]**. They disagree on 41 of 1,637 dates (2.5 %); calibrated is correct on 16 disagreements and simple is correct on 25. The interval includes zero: neither rule is shown to be more accurate. This is not proof of equivalence.
+* Logistic Regression is 2.14 points below the Simple Rule (-4.22 to -0.18), while the Calibrated Rule versus Logistic paired interval includes zero (-0.43 to +3.79).
+* `Direction_1d`: no model's paired difference from always-UP excludes zero.
+
+The independent-day McNemar test is not the primary inference for `Trend_Up`, because its overlapping 10-day outcomes violate the independent-day assumption. The block-bootstrap comparison is the result to report.
+
+Tests: `tests/test_intervals.py` and `tests/test_prediction_log.py`.
+
+## Trend_Up: the calibrated rule and the simple no-learning baseline
+
+`Trend_Up` asks whether the 20-day average price will be higher 10 trading days from now. Much of this target is mechanically related to prices already known today. The no-learning rule `dropout_gap > 0` therefore performs strongly.
+
+On the corrected V2 walk-forward test (2020 - 2026):
+
+* **Simple Rule:** 84.36 % accuracy (1,381 / 1,637).
+* **Calibrated Rule:** 83.81 % accuracy (1,372 / 1,637), ROC-AUC 0.929.
+* Paired accuracy difference (calibrated minus simple): -0.55 percentage points, 95 % block-bootstrap CI [-1.71, +0.49]. The rules give the same UP/DOWN answer on 97.5 % of dates. Of the 41 disagreements, Calibrated Rule is correct on 16 and Simple Rule on 25.
+
+The honest conclusion is that the Calibrated Rule is **not demonstrably more accurate** than the Simple Rule. Its ROC-AUC is higher (0.929 versus 0.844), which describes ranking/discrimination rather than accuracy; it does not overturn the paired accuracy result. The calibrated model is retained as the registered live Trend_Up model, while the Simple Rule remains the essential no-learning benchmark. Do not claim that the calibrated model adds proven predictive accuracy or that the two are statistically equivalent.
+
+At the project's 70 % confidence threshold, the Calibrated Rule is marked confident on 72.9 % of test dates and is correct on 92.8 % of those dates. These are historical walk-forward conditional metrics, not a guarantee that an individual live probability is calibrated.
+
+## The web page
+
+`python -m src.serve` starts a small read-only server on your own computer (127.0.0.1 only) and opens `http://127.0.0.1:8000`:
+Overview (last close, both signals, price chart with 20-day average and hover values, indicators, latest headlines), Technical Analysis
+(all indicators), Fundamental Analysis (honestly empty: statements are not part of the models), News Sentiment (latest headlines with
+FinBERT scores), and ML Prediction (both signals explained in plain words, the walk-forward tables with the baselines and the 95 % block-bootstrap ranges, accuracy per test year, the non-overlapping check for the 2-week question, paired comparisons with the baselines, the forward-test log,
+return regression and backtest). It draws only what the pipeline wrote (`src/api_data.py` builds the data, `frontend/` draws it); it
+never downloads anything and never changes a file. Reload the page (or press "Reload numbers") after `predict_next_day --refresh`.
+Headlines are shown as plain text, never as HTML. The older static prototype in the parent folder (`Stock and news prediction/frontend`)
+used invented demo numbers and is no longer needed.
+
+## Stationary inputs, price-spread features and return regression
+
+* **Stationarity checks:** `data/processed/reliance_stationarity_report.csv` is regenerated from the corrected 2,086-row V2 dataset (44 rows: 40 model features and 4 raw price reference columns). ADF rejects a unit-root null for all 40 model features (largest p-value 0.0009). KPSS rejects stationarity at the 5 % level for 11 of the 40, which the report marks "stationary by ADF, KPSS disagrees": `bb_width`, `volatility_20`, `atr_pct`, `hl_range_pct`, `sent_1d` and `sent_5d_new_energy` (each p = 0.01, the smallest value the KPSS table reports), `sent_5d_retail` (0.010), `sent_5d` (0.031), `sent_5d_telecom_jio` (0.032), `rs_ratio_vs_sma50` (0.039) and `close_vs_sma50` (0.049). The other 29 features pass both tests. Report both tests rather than describing every feature as unambiguously stationary. Raw Open/High/Low/Close are non-stationary by both tests and are reference price columns, not model inputs.
+* **Price-spread features** (`src/build_features.py`, `SPREAD_FEATURES`; unit-free, today's bar only): `hl_range_pct`, `oc_body_pct`, `close_pos_in_range` and `volume_chg_1d`. With `gap_z`, the dataset has 40 model features.
+* **Return regression** (`python -m src.regression`): ridge, random forest and LightGBM predict `fwd_ret_1d` and `fwd_ret_10d` with training-only scaling, a purge gap, and training-return winsorization at the 1st/99th percentiles. Test returns are not winsorized. Baselines are predict zero and the training mean.
+* **Corrected V2 result:** no regression model beats the zero-return baseline on RMSE. For 1-day returns, model RMSE ratios versus zero are 1.003 - 1.008 and out-of-sample R² is -0.6 % to -1.6 %. For 10-day returns, RMSE ratios are 1.039 - 1.063 and R² is -7.9 % to -12.9 %. The 10-day correlations are negative, but overlapping outcomes mean they should not be interpreted as a dependable contrarian signal.
+* Earlier tuning, spread-feature ablation and other preprocessing comparisons were not all rerun on corrected V2 data; their historical figures are not presented as current V2 results. The corrected-data scaling comparison is summarized in the section above and in `reports/scaling_audit_2026-11-26.md` if included in the research archive.
+
+## Troubleshooting: Yahoo download errors
+
+`Cookie/crumb fetch failed (SSLError)` followed by `possibly delisted; no price data found` is a connection problem between
+your computer and Yahoo, not a delisted stock (RELIANCE.NS is fine). Try in this order:
+
+1. `pip install -U yfinance curl_cffi certifi` (old yfinance versions are blocked by Yahoo from time to time).
+2. Test it alone: `python -c "import yfinance as yf; print(yf.Ticker('RELIANCE.NS').history(period='5d'))"`.
+3. Turn off a VPN, proxy or the antivirus "HTTPS / web shield scanning" for a minute (it replaces Yahoo's certificate, which causes
+   SSL errors), or switch network (a phone hotspot is a quick test). Also check the Windows date and time are correct.
+4. Wait 10-15 minutes and retry: Yahoo rate-limits repeated requests.
+
+The program now retries (a second way of calling Yahoo is used on later attempts). If every attempt fails and old price files exist,
+it keeps them, prints `NOT updated` and carries on; the prediction then shows a data-age warning and the forward-test log refuses to
+record it, so a stale signal is never logged as fresh.
+
+## Backtest: two strategies and a fair benchmark
+
+`python -m src.backtest` replays the out-of-sample walk-forward predictions (2020 - Nov 2026) as long-only trades with Indian delivery costs (about 0.20 % buy and 0.19 % sell per side, slippage included). All numbers are after costs. Column `strategy` in `reliance_backtest_summary.csv` and the equity file:
+
+* **A1_daily / A2_daily - daily signal, next-open, daily position updates.** The Direction_1d (A1) or Trend_Up (A2) probability is read after every close; if P(up) >= 0.5 the position is long from the next open, otherwise cash (no shorting).
+* **B - 10-trading-day hold on the Trend_Up signal (Trend_Up models only).** A new signal arrives every day, so holds overlap. They are handled as **cohorts**: each day's UP signal is its own cohort worth 10 % of the account, bought at the open of the next day and sold at the open 10 sessions later; a DOWN signal opens nothing. At most 10 cohorts are open, so the account is invested in (number of UP signals among the last 10) / 10 of its value (`exposure`); `trades` counts cohorts and `win_rate` is the share of cohorts that made money after a full round trip of costs. Two costings of the same cohorts are reported, with identical gross returns:
+  * `B_cohorts_netted` - when one cohort leaves and another arrives on the same morning only the difference is traded, which is what one real account would do (the realistic line).
+  * `B_cohorts_each_trade` - every cohort's buy and sale is charged separately, as if each cohort were its own account (a conservative bound; it sells and re-buys the same shares, so always-UP loses everything in it).
+  Cohort sizes are fractions of the current account value (a model: the small drift between cohorts is not traded).
+* **Sessions without valid prices** (see Price validation) cannot be traded: the market table holds only sessions with an Open and a Close, so a 10-session hold means 10 sessions with prices, and a session without a prediction counts as no signal (cash for A, no cohort for B). A return over such a step is a ratio of two real prices.
+* **Buy and hold is shown twice.** `buy_hold_total_return` is gross (no costs, as before); `buy_hold_net_total_return` pays one buy at the start and one sale at the end, the same as the strategies. Every strategy that is still invested on the last day is valued as if sold at that close, with the sell cost charged, so all lines are treated alike (this moved the A results by at most 0.2 points).
+
+Result for the registered Trend_Up model (Calibrated Rule), corrected V2 backtest (1,696 market sessions; 2020 - 2026-11-25):
+
+| | Total return | CAGR | Sharpe | Max drawdown | Exposure | Costs paid |
+|---|---:|---:|---:|---:|---:|---:|
+| Buy and hold, gross | +98.7 % | 10.7 % | 0.50 | -44.1 % | 100 % | 0 |
+| Buy and hold, after costs | +97.9 % | 10.7 % | 0.50 | -44.1 % | 100 % | 0.39 % |
+| A2: daily Trend_Up signal | +16.4 % | 2.3 % | 0.21 | -39.3 % | 51.1 % | 27.9 % |
+| B: 10-day cohorts, netted | +43.0 % | 5.5 % | 0.40 | -37.1 % | 50.8 % | 12.3 % |
+| B: 10-day cohorts, every trade costed | +15.1 % | 2.1 % | 0.21 | -39.8 % | 50.8 % | 34.0 % |
+
+* The cost adjustment moves buy-and-hold from +98.7 % gross to +97.9 % net.
+* B netted returns +43.0 % versus +16.4 % for A2, primarily because it incurs lower trading costs (12.3 % versus 27.9 % of capital). The every-trade-costed cohort variant is +15.1 %.
+* All three Calibrated Rule strategies remain below buy-and-hold in total return. B netted has a smaller drawdown (-37.1 % versus -44.1 %) and lower Sharpe (0.40 versus 0.50).
+* Direction_1d A1 is not uniformly negative: Random Forest returned +3.1 %, while Logistic Regression returned -14.6 %, AdaBoost -67.4 %, Bagging -28.4 % and LightGBM -30.0 %. These are historical backtest paths, not evidence of a repeatable edge.
+* Only 49.1 % of Calibrated Rule 10-day cohorts made money after costs. The Trend_Up label concerns the 20-day average, not whether the stock's executable price return is positive.
+* The 10-day windows overlap and this is one stock over one historical period. Results are sensitive to costs, coverage and execution assumptions; they are not evidence of future profitability.
+* B is executed at the next open (`--execution` applies to A only); `--hold-days` changes the 10.
+
+## Reading the results honestly
+
+* `always_up` and `simple_rule` (`dropout_gap > 0`, no learning) are reported next to every model. A model is only interesting if it beats them, and "beats" means the paired block-bootstrap interval of the difference excludes 0 (`reliance_paired_comparisons.csv`), not that the point estimate is higher.
+* Every accuracy interval is a 95 % block-bootstrap confidence interval (not a prediction interval). Overlapping 10-day outcomes make `Trend_Up` intervals roughly 1.7 times wider than the plain Wilson range, so read differences of one or two points as ties.
+* `Trend_Up` is partly mechanical because the target compares overlapping 20-day averages. The Simple Rule scores 84.4 %, slightly above the Calibrated Rule's 83.8 %; their paired block-bootstrap interval includes zero. The calibrated output also reports thresholded confidence, but that does not establish future probability calibration.
+* `logistic_shuffled` is Logistic Regression trained on shuffled labels. It must land near `always_up`; if it does not, something leaks.
+* `Direction_1d` is close to a coin flip. The prediction file says so in a `note` when the model does not beat always-UP by 2 points.
+* The contribution of sentiment features has not been re-established with a corrected-V2 ablation. Do not claim that sentiment improves prediction without rerunning a controlled ablation on V2.
+* The backtest is out-of-sample, long-only, and uses next-open execution by default. Cost rates in `configs/config.yaml` are approximations; compare them with a broker contract note before relying on the numbers.
+
+## Folder layout
+
+```
+configs/config.yaml          ticker, keywords, IST hours, normalization, models, costs, paths
+data/raw/prices|news         downloads
+data/interim                 reliance_scored_news.parquet, reliance_features.parquet
+data/processed               final dataset (+ normalized copy), predictions, metrics, backtest, latest prediction, data-quality log
+data/exports                 CSV copies of the parquet files (python -m src.export_csv)
+models/                      scaler_<target>.pkl, reliance_<model>_<target>.joblib, model_registry.json
+logs/                        prediction_log.csv (forward test, append-only), prediction_log_scored.csv
+notebooks/                   01_reliance_eda, 02_sentiment_correlation
+reports/                     final_corrected_results_2026-11-28.md (canonical V2 results), V2 metric CSVs, historical V1 comparison (`*_v1_interim.csv`) + scaling audit + data-quality evidence
+src/                         fetch_prices, fetch_news, sentiment_scorer, align_market_time,
+                             build_features, rule_model, normalize, intervals, train_model, tune_models, regression, backtest, predict_next_day, prediction_log, api_data, serve, export_csv, config
+frontend/                    index.html, style.css, app.js (the web page; python -m src.serve)
+app/reliance_dashboard.py    Streamlit dashboard
+pytest.ini                  excludes the retained dated backup from pytest collection
+tests/                       IST alignment, normalization (no leak), features (no look-ahead), folds, backtest, parsing, forward-test log, block-bootstrap intervals, tuning, regression + spread features, price-download fallback, OHLC validation + session calendar, RSI edge cases
+```
+
+Added to your layout: `src/config.py`, `src/build_features.py` (writes `reliance_features.parquet` and the final dataset) and `src/normalize.py`. Technical indicators are written in plain pandas, so the `ta` package is not needed. Model files are named per model and target (for example `models/reliance_lightgbm_trend_up.joblib`) because two targets and six configured model types are used (calibrated_rule is Trend_Up-only); `model_registry.json` records the best model per target (highest walk-forward ROC-AUC) and the nested (honest) estimate next to it.
+
+## Status of this build
+
+**Canonical data/model snapshot:** corrected V2 dataset with 2,086 rows (2018-04-02 through 2026-11-25), 40 model features, MinMax normalization with clipping, and one final scaler per target. The final registered model artifacts are `models/reliance_<model>_<target>.joblib`; the registry identifies Logistic Regression for `Direction_1d` and Calibrated Rule for `Trend_Up`. Training rows are 2,084 through 2026-11-23 for `Direction_1d` and 2,066 through 2026-11-09 for `Trend_Up`.
+
+Test validation (28 November 2026): The complete project test suite was executed locally using `python -m pytest -q`. Result: 257 passed, 1 skipped in 33.19 seconds, with no collection errors or test failures. Pytest discovery is restricted to the active `tests/` directory through `pytest.ini`; the historical backup directory is preserved but excluded from test collection.
+
+**Data and result provenance:** the current processed evaluation tables are the V2 source of truth. `reports/data_correction_comparison_2026-11-26.md` and its original side-by-side CSVs describe the earlier V0-to-V1 comparison; they are historical and not the final V2 metric set. The final V2 summary and matching CSVs are in `reports/final_corrected_results_2026-11-28.md` and `reports/v2_*.csv`.
+
+**Bundled latest prediction is historical, not actionable:** `data/processed/reliance_latest_prediction.json` is dated 25 Nov 2026, generated 26 Nov 2026 at 14:34 IST, and refers to 26 Nov as the next trading day. Since that session has passed, regenerate prices/news and run `python -m src.predict_next_day --refresh` before displaying or relying on a current signal. Historical prediction logs remain append-only and are not rewritten.
+
+Known limits:
+* The build environment may not have access to Yahoo Finance, Google News or the FinBERT download; those live steps run on the user's machine.
+* `Direction_1d` is weak: 51.7 % versus 51.5 % always-UP, with a confidence interval that includes the baseline. Its current registered model is Logistic Regression, not LightGBM.
+* `Trend_Up` reaches 83.8 %, but the Simple Rule reaches 84.4 %. The paired block-bootstrap interval for calibrated minus simple is -1.71 to +0.49 percentage points; no accuracy superiority is established.
+* In the corrected V2 backtest, buy-and-hold returned +97.9 % after costs; the Calibrated Rule B netted strategy returned +43.0 %. Historical backtest performance does not establish future profitability.
+* The forward-test log is prospective evidence, distinct from walk-forward backtesting. Its `Trend_Up` interval should not be shown numerically until at least 30 non-overlapping resolved answers are available.
+* Research only; not investment advice.

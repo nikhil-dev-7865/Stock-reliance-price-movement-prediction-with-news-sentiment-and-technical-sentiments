@@ -1,0 +1,214 @@
+{
+  "baseline_log_rows": 2,
+  "raw_rows_before": 2196,
+  "raw_last_before": "2026-11-23",
+  "baseline": {
+    "tag": "baseline",
+    "as_of": "2026-11-23",
+    "next_day": "2026-11-25",
+    "close": 1351.0,
+    "warning": null,
+    "signals": {
+      "Direction_1d": [
+        "NOT SURE",
+        0.5413
+      ],
+      "Trend_Up": [
+        "UP",
+        0.8983
+      ]
+    },
+    "dataset_rows": 2085,
+    "dataset_last": "2026-11-23",
+    "has_24Nov": false,
+    "last_row_finite": true,
+    "page_warning": null,
+    "page_price_last": "2026-11-23",
+    "page_price_close": 1351.0,
+    "page_prev_close": 1377.5,
+    "data_quality_rows": [
+      [
+        "2025-03-18",
+        "dropped: the session stays in the calendar with no prices"
+      ],
+      [
+        "2026-01-15",
+        "removed from the calendar (not a trading session)"
+      ]
+    ],
+    "log_rows": 2
+  },
+  "1a_high_missing": {
+    "tag": "1a_high_missing",
+    "as_of": "2026-11-23",
+    "next_day": "2026-11-25",
+    "close": 1351.0,
+    "warning": "the newest price row(s) (2026-11-25) were rejected as incomplete or invalid (missing Open/High/Low/Close value) and are not used: this signal is for the last complete close, 2026-11-23. Run `python -m src.fetch_prices` again once the exchange's final candle is available.",
+    "signals": {
+      "Direction_1d": [
+        "NOT SURE",
+        0.5413
+      ],
+      "Trend_Up": [
+        "UP",
+        0.8983
+      ]
+    },
+    "dataset_rows": 2085,
+    "dataset_last": "2026-11-23",
+    "has_24Nov": false,
+    "last_row_finite": true,
+    "page_warning": "the newest price row(s) (2026-11-25) were rejected as incomplete or invalid (missing Open/High/Low/Close value) and are not used: this signal is for the last complete close, 2026-11-23. Run `python -m src.fetch_prices` again once the exchange's final candle is available.",
+    "page_price_last": "2026-11-23",
+    "page_price_close": 1351.0,
+    "page_prev_close": 1377.5,
+    "data_quality_rows": [
+      [
+        "2025-03-18",
+        "dropped: the session stays in the calendar with no prices"
+      ],
+      [
+        "2026-01-15",
+        "removed from the calendar (not a trading session)"
+      ],
+      [
+        "2026-11-25",
+        "removed (start or end of the series, nothing is compressed)"
+      ]
+    ],
+    "log_rows": 2,
+    "log_added": 0,
+    "dataset_identical_to_baseline": true
+  },
+  "1b_close_missing": {
+    "tag": "1b_close_missing",
+    "as_of": "2026-11-23",
+    "next_day": "2026-11-25",
+    "close": 1351.0,
+    "warning": "the newest price row(s) (2026-11-25) were rejected as incomplete or invalid (missing Open/High/Low/Close value) and are not used: this signal is for the last complete close, 2026-11-23. Run `python -m src.fetch_prices` again once the exchange's final candle is available.",
+    "signals": {
+      "Direction_1d": [
+        "NOT SURE",
+        0.5413
+      ],
+      "Trend_Up": [
+        "UP",
+        0.8983
+      ]
+    },
+    "dataset_rows": 2085,
+    "dataset_last": "2026-11-23",
+    "has_24Nov": false,
+    "last_row_finite": true,
+    "page_warning": "the newest price row(s) (2026-11-25) were rejected as incomplete or invalid (missing Open/High/Low/Close value) and are not used: this signal is for the last complete close, 2026-11-23. Run `python -m src.fetch_prices` again once the exchange's final candle is available.",
+    "page_price_last": "2026-11-23",
+    "page_price_close": 1351.0,
+    "page_prev_close": 1377.5,
+    "data_quality_rows": [
+      [
+        "2025-03-18",
+        "dropped: the session stays in the calendar with no prices"
+      ],
+      [
+        "2026-01-15",
+        "removed from the calendar (not a trading session)"
+      ],
+      [
+        "2026-11-25",
+        "removed (start or end of the series, nothing is compressed)"
+      ]
+    ],
+    "log_rows": 2,
+    "log_added": 0,
+    "dataset_identical_to_baseline": true
+  },
+  "recovery": {
+    "tag": "2_recovery",
+    "as_of": "2026-11-25",
+    "next_day": "2026-11-26",
+    "close": 1373.900024,
+    "warning": null,
+    "signals": {
+      "Direction_1d": [
+        "NOT SURE",
+        0.5365
+      ],
+      "Trend_Up": [
+        "UP",
+        0.9132
+      ]
+    },
+    "dataset_rows": 2086,
+    "dataset_last": "2026-11-25",
+    "has_24Nov": false,
+    "last_row_finite": true,
+    "page_warning": null,
+    "page_price_last": "2026-11-25",
+    "page_price_close": 1373.900024,
+    "page_prev_close": 1351.0,
+    "data_quality_rows": [
+      [
+        "2025-03-18",
+        "dropped: the session stays in the calendar with no prices"
+      ],
+      [
+        "2026-01-15",
+        "removed from the calendar (not a trading session)"
+      ]
+    ],
+    "log_rows": 4,
+    "log_added": 2,
+    "dataset_rows_added_vs_test1": 1,
+    "shared_rows_max_abs_diff": 0.0,
+    "new_rows": [
+      "2026-11-25"
+    ],
+    "live_row_price_equals_raw": true
+  },
+  "raw_rows_after": 2197,
+  "raw_25nov_after": [
+    1359.800049,
+    1394.199951,
+    1357.0,
+    1373.900024,
+    18776265.0
+  ],
+  "log_tail": [
+    [
+      "2026-11-24T23:11:30+05:30",
+      "2026-11-23",
+      "2026-11-25",
+      "Direction_1d",
+      "NOT SURE",
+      0.5794,
+      1351.0
+    ],
+    [
+      "2026-11-24T23:11:30+05:30",
+      "2026-11-23",
+      "2026-11-25",
+      "Trend_Up",
+      "UP",
+      0.9721,
+      1351.0
+    ],
+    [
+      "2026-11-26T01:24:23+05:30",
+      "2026-11-25",
+      "2026-11-26",
+      "Direction_1d",
+      "NOT SURE",
+      0.5365,
+      1373.900024
+    ],
+    [
+      "2026-11-26T01:24:23+05:30",
+      "2026-11-25",
+      "2026-11-26",
+      "Trend_Up",
+      "UP",
+      0.9132,
+      1373.900024
+    ]
+  ]
+}

@@ -1,0 +1,20 @@
+
+RELIANCE.NS  |  data up to the close of 2026-11-23  |  signal for 2026-11-25
+
+[Direction_1d] Will the next trading day's close be above today's close?
+  NOT SURE  P(up) = 54.1%   model: logistic   walk-forward accuracy: 51.8%   always-UP: 51.5%
+  walk-forward accuracy above was chosen on the same test years; with the algorithm chosen on earlier years only (nested): 51.8%
+  note: In the walk-forward test this model was not clearly better than always guessing UP. Treat it as weak evidence.
+
+[Trend_Up] Will the 20-day average price be higher 10 trading days from now than today?
+  UP        P(up) = 89.8%   model: calibrated_rule   walk-forward accuracy: 83.8%   always-UP: 48.8%
+  walk-forward accuracy above was chosen on the same test years; with the algorithm chosen on earlier years only (nested): 83.8%
+
+Forward-test log: skipped (--no-log).
+
+Research output, not investment advice. Past walk-forward accuracy does not promise future results.
+
+--- stderr ---
+RELIANCE.NS 2025-03-18: dropped: the session stays in the calendar with no prices | NSE traded normally (Nifty 50 closed 22,834.30, +1.5 %, 46 of 50 Nifty stocks rose) but the Yahoo row repeats the previous close with Volume 0 (Open=High=Low=Close=1228.24)
+RELIANCE.NS 2026-01-15: removed from the calendar (not a trading session) | NSE trading holiday for the Maharashtra municipal elections (NSE circular of 12 Jan 2026, trading resumed 16 Jan); ^NSEI has no row that day; the Yahoo row is a placeholder (Open=High=Low=Close, Volume 0)
+saved /tmp/cmp/validation_test/data/processed/reliance_latest_prediction.json

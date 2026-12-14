@@ -1,0 +1,6 @@
+
+--- stderr ---
+11809 headlines in total, 0 new to score (finbert)
+RELIANCE.NS 2025-03-18: dropped: the session stays in the calendar with no prices | NSE traded normally (Nifty 50 closed 22,834.30, +1.5 %, 46 of 50 Nifty stocks rose) but the Yahoo row repeats the previous close with Volume 0 (Open=High=Low=Close=1228.24)
+RELIANCE.NS 2026-01-15: removed from the calendar (not a trading session) | NSE trading holiday for the Maharashtra municipal elections (NSE circular of 12 Jan 2026, trading resumed 16 Jan); ^NSEI has no row that day; the Yahoo row is a placeholder (Open=High=Low=Close, Volume 0)
+saved 11809 scored headlines -> /tmp/cmp/validation_test/data/interim/reliance_scored_news.parquet

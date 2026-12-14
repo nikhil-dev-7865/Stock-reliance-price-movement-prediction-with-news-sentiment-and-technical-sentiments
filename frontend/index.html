@@ -1,0 +1,184 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>StockSense | Reliance prediction</title>
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div class="layout">
+  <aside class="sidebar" id="sidebar">
+    <div class="brand">
+      <div class="logo">S</div>
+      <div><b>StockSense</b><small>Market Intelligence</small></div>
+    </div>
+    <p class="section-label">WORKSPACE</p>
+    <nav>
+      <button class="nav active" data-page="overview">▦ &nbsp; Overview</button>
+      <button class="nav" data-page="technical">⌁ &nbsp; Technical Analysis</button>
+      <button class="nav" data-page="fundamental">▤ &nbsp; Fundamental Analysis</button>
+      <button class="nav" data-page="sentiment">◉ &nbsp; News Sentiment</button>
+      <button class="nav" data-page="prediction">↗ &nbsp; ML Prediction</button>
+    </nav>
+    <div class="side-bottom">
+      <div class="project"><span class="dot"></span>
+        <div><b>Research project</b><small id="side-asof">loading…</small></div>
+      </div>
+      <p>Stock Market Sentiment Analysis<br>&amp; Price Movement Prediction</p>
+    </div>
+  </aside>
+
+  <main>
+    <header class="topbar">
+      <button id="menu" class="menu" aria-label="Menu">☰</button>
+      <div class="crumb">Workspace <span>/</span> <b id="crumb">Overview</b></div>
+      <div class="top-right"><span><i class="dot"></i> <span id="top-status">Connecting…</span></span><div class="avatar">N</div></div>
+    </header>
+
+    <section class="heading">
+      <div>
+        <p class="eyebrow">RELIANCE INDUSTRIES · NSE · RELIANCE.NS</p>
+        <h1 id="title">Market overview</h1>
+        <p class="subtitle" id="subtitle"></p>
+      </div>
+      <div class="actions"><button id="refresh" class="primary">↻ Reload numbers</button></div>
+    </section>
+
+    <div id="banner" class="notice" hidden></div>
+
+    <!-- ============ OVERVIEW ============ -->
+    <div class="page" id="page-overview">
+      <section class="metrics">
+        <article class="metric">
+          <div class="metric-top">Last close <span class="icon blue">₹</span></div>
+          <strong class="value" id="m-price">–</strong>
+          <div class="foot"><b id="m-change">–</b><span id="m-date">vs previous close</span></div>
+        </article>
+        <article class="metric">
+          <div class="metric-top">Next trading day <span class="icon violet">↗</span></div>
+          <strong class="value"><span class="pill" id="m-dir">–</span></strong>
+          <div class="foot"><span id="m-dir-p">–</span><span>1-day direction</span></div>
+        </article>
+        <article class="metric">
+          <div class="metric-top">Next 2 weeks <span class="icon teal">≈</span></div>
+          <strong class="value"><span class="pill" id="m-trend">–</span></strong>
+          <div class="foot"><span id="m-trend-p">–</span><span>20-day average trend</span></div>
+        </article>
+        <article class="metric">
+          <div class="metric-top">News sentiment (5 days) <span class="icon orange">◉</span></div>
+          <strong class="value" id="m-sent">–</strong>
+          <div class="foot"><b id="m-sent-label">–</b><span id="m-sent-n">–</span></div>
+        </article>
+      </section>
+
+      <section class="grid-two">
+        <article class="panel chart-panel">
+          <div class="panel-head">
+            <div><h2>Price performance</h2><p>Closing price and 20-day average (real data)</p></div>
+            <div class="legend"><span><i class="blue-dot"></i> Close</span><span><i class="green-dot"></i> 20-day average</span></div>
+          </div>
+          <div class="range" data-chart="chart-overview">
+            <button data-n="63">3M</button><button data-n="126">6M</button><button data-n="250" class="on">1Y</button>
+          </div>
+          <div class="chart-box" id="chart-overview"></div>
+        </article>
+
+        <article class="panel prediction">
+          <div class="panel-head"><div><h2>Model signals</h2><p id="pred-asof">Latest prediction</p></div><span class="tag">Research</span></div>
+          <div id="pred-cards"></div>
+        </article>
+      </section>
+
+      <section class="grid-two lower">
+        <article class="panel">
+          <div class="panel-head"><div><h2>Technical indicators</h2><p>Latest close</p></div><button class="link" data-goto="technical">View all →</button></div>
+          <div id="ind-short"></div>
+        </article>
+        <article class="panel">
+          <div class="panel-head"><div><h2>News sentiment</h2><p>Most recent headlines</p></div><button class="link" data-goto="sentiment">View news →</button></div>
+          <div id="news-short"></div>
+        </article>
+      </section>
+    </div>
+
+    <!-- ============ TECHNICAL ============ -->
+    <div class="page" id="page-technical" hidden>
+      <section class="grid-two">
+        <article class="panel chart-panel">
+          <div class="panel-head"><div><h2>Price and 20-day average</h2><p>Hover the chart for a day's values</p></div></div>
+          <div class="range" data-chart="chart-tech">
+            <button data-n="63">3M</button><button data-n="126">6M</button><button data-n="250" class="on">1Y</button>
+          </div>
+          <div class="chart-box" id="chart-tech"></div>
+        </article>
+        <article class="panel"><div class="panel-head"><div><h2>All indicators</h2><p>Computed from prices up to the last close</p></div></div><div id="ind-all"></div></article>
+      </section>
+    </div>
+
+    <!-- ============ FUNDAMENTAL ============ -->
+    <div class="page" id="page-fundamental" hidden>
+      <article class="panel">
+        <div class="panel-head"><div><h2>Fundamental analysis</h2><p>Not part of the current models</p></div><span class="tag">Not connected</span></div>
+        <p class="body-text">The prediction models use <b>price history</b> (OHLCV and technical indicators), the <b>Nifty 50 and Brent crude</b> for context,
+        and <b>FinBERT news sentiment</b>. Company financial statements (revenue, EPS, net income) are not loaded into this pipeline yet, so this page shows no numbers
+        instead of invented ones.</p>
+        <p class="body-text">When statements are added, the quarterly ratios would be joined to the daily data using the date they were published, never the
+        quarter they describe, so no future information leaks into the past.</p>
+      </article>
+    </div>
+
+    <!-- ============ SENTIMENT ============ -->
+    <div class="page" id="page-sentiment" hidden>
+      <section class="metrics three">
+        <article class="metric"><div class="metric-top">Today's sentiment</div><strong class="value" id="s-1d">–</strong><div class="foot"><span>Average of the headlines counted for the latest day</span></div></article>
+        <article class="metric"><div class="metric-top">5-day sentiment</div><strong class="value" id="s-5d">–</strong><div class="foot"><b id="s-label">–</b><span>−1 very negative … +1 very positive</span></div></article>
+        <article class="metric"><div class="metric-top">Headlines scored</div><strong class="value" id="s-total">–</strong><div class="foot"><span>Since 2018, relevant to Reliance only</span></div></article>
+      </section>
+      <article class="panel">
+        <div class="panel-head"><div><h2>Latest headlines</h2><p>Scored by FinBERT: positive minus negative probability</p></div></div>
+        <div id="news-all"></div>
+      </article>
+    </div>
+
+    <!-- ============ PREDICTION ============ -->
+    <div class="page" id="page-prediction" hidden>
+      <section class="grid-two even" id="pred-detail"></section>
+      <article class="panel">
+        <div class="panel-head"><div><h2>How well did the models do before?</h2><p>Walk-forward test: each year is predicted by models trained only on earlier years</p></div></div>
+        <div class="tabs" id="wf-tabs"></div>
+        <div class="table-wrap"><table id="wf-table"></table></div>
+        <p class="caption" id="wf-note"></p>
+        <p class="caption" id="wf-ci-note"></p>
+        <h3 class="sub-head">Accuracy in each test year</h3>
+        <div class="table-wrap"><table id="wf-year"></table></div>
+        <p class="caption" id="wf-year-note"></p>
+        <div id="wf-robust-box">
+          <h3 class="sub-head">Check with non-overlapping 2-week samples</h3>
+          <div class="table-wrap"><table id="wf-robust"></table></div>
+          <p class="caption" id="wf-robust-note"></p>
+        </div>
+        <h3 class="sub-head">Compared with the simple baselines, on the same days</h3>
+        <div class="table-wrap"><table id="wf-paired"></table></div>
+        <p class="caption" id="wf-paired-note"></p>
+      </article>
+      <article class="panel">
+        <div class="panel-head"><div><h2>Forward test</h2><p>Signals written down before the answer was known</p></div></div>
+        <div id="fwd-plain" class="body-text"></div>
+        <div class="table-wrap"><table id="fwd-table"></table></div>
+      </article>
+      <article class="panel">
+        <div class="panel-head"><div><h2>Other checks</h2><p>Return regression and backtest</p></div></div>
+        <div id="other-checks" class="body-text"></div>
+      </article>
+    </div>
+
+    <footer><span>StockSense </span><span>Research only · Not investment advice</span></footer>
+  </main>
+</div>
+<div id="tip" class="tip" hidden></div>
+<div id="toast" class="toast" role="status"></div>
+<script src="app.js"></script>
+</body>
+</html>

@@ -1,0 +1,11 @@
+target,model,model_name,n_test_days,same_test_dates,same_labels,pred_flips,pred_flip_pct,hard_preds_identical,proba_identical,max_abs_proba_delta
+Direction_1d,logistic,Logistic Regression,1657,True,True,256,15.45,False,False,0.19632523832768972
+Direction_1d,random_forest,Random Forest,1657,True,True,0,0.0,True,False,0.0024305555555554914
+Direction_1d,adaboost,AdaBoost,1657,True,True,26,1.569,False,False,0.02647104358260466
+Direction_1d,bagging,Bagging,1657,True,True,0,0.0,True,True,0.0
+Direction_1d,lightgbm,LightGBM,1657,True,True,171,10.32,False,False,0.21946256779651446
+Trend_Up,logistic,Logistic Regression,1639,True,True,101,6.162,False,False,0.3301022899694597
+Trend_Up,random_forest,Random Forest,1639,True,True,0,0.0,True,False,0.003333333333333355
+Trend_Up,adaboost,AdaBoost,1639,True,True,0,0.0,True,True,0.0
+Trend_Up,bagging,Bagging,1639,True,True,0,0.0,True,False,0.009523809523809601
+Trend_Up,lightgbm,LightGBM,1639,True,True,28,1.708,False,False,0.18993746681035373

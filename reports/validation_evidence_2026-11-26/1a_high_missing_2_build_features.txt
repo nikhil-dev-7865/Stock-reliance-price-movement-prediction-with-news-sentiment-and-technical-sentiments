@@ -1,0 +1,9 @@
+
+--- stderr ---
+RELIANCE.NS 2025-03-18: dropped: the session stays in the calendar with no prices | NSE traded normally (Nifty 50 closed 22,834.30, +1.5 %, 46 of 50 Nifty stocks rose) but the Yahoo row repeats the previous close with Volume 0 (Open=High=Low=Close=1228.24)
+RELIANCE.NS 2026-01-15: removed from the calendar (not a trading session) | NSE trading holiday for the Maharashtra municipal elections (NSE circular of 12 Jan 2026, trading resumed 16 Jan); ^NSEI has no row that day; the Yahoo row is a placeholder (Open=High=Low=Close, Volume 0)
+RELIANCE.NS 2026-11-25: removed (start or end of the series, nothing is compressed) | missing Open/High/Low/Close value
+1 session(s) have no valid prices (2025-03-18): they stay in the calendar, so returns, indicators and the 10-session targets count real sessions, and every feature or label that needs them is missing
+dropping 50 rows with missing features
+dataset: 2085 rows (2018-04-02 -> 2026-11-23), 40 features, 2065 rows have both targets
+UP share: Direction_1d 51.5%  Trend_Up 52.0%
